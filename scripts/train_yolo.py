@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ultralytics import YOLO
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train a YOLOv8 detector on NEU-DET.")
@@ -14,7 +15,7 @@ def main() -> None:
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=-1, help="-1 automatically chooses a safe batch size.")
     parser.add_argument("--device", default=None, help="CUDA device, 'cpu', or omit for automatic selection.")
-    parser.add_argument("--project", type=Path, default=Path("runs/detect"))
+    parser.add_argument("--project", type=Path, default=PROJECT_ROOT / "runs" / "detect")
     parser.add_argument("--name", default="neudet_yolov8n")
     args = parser.parse_args()
 
@@ -29,7 +30,9 @@ def main() -> None:
         imgsz=args.imgsz,
         batch=args.batch,
         device=args.device,
-        project=str(args.project),
+        # Must be absolute: ultralytics re-roots relative project paths under runs/detect,
+        # which is what created runs/detect/runs/detect/... before.
+        project=str(args.project.resolve()),
         name=args.name,
         exist_ok=False,
         seed=42,

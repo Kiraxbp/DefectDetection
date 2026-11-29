@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -9,9 +10,27 @@ from ultralytics import YOLO
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-RUN_DIR = PROJECT_ROOT / "runs" / "detect" / "runs" / "detect" / "neudet_yolov8n-2"
-MODEL_PATH = RUN_DIR / "weights" / "best.pt"
-RESULTS_PATH = RUN_DIR / "results.csv"
+
+
+def find_run_dir() -> Path | None:
+    """Prefer the curated runs/best folder, else the newest training run with weights."""
+    curated = PROJECT_ROOT / "runs" / "best"
+    if (curated / "best.pt").is_file() and (curated / "results.csv").is_file():
+        return curated
+    candidates = [
+        results.parent
+        for results in (PROJECT_ROOT / "runs").rglob("results.csv")
+        if (results.parent / "weights" / "best.pt").is_file()
+    ]
+    return max(candidates, key=lambda run: (run / "results.csv").stat().st_mtime, default=None)
+
+
+RUN_DIR = find_run_dir()
+if RUN_DIR is None:
+    MODEL_PATH = RESULTS_PATH = None
+else:
+    MODEL_PATH = RUN_DIR / ("best.pt" if (RUN_DIR / "best.pt").is_file() else "weights/best.pt")
+    RESULTS_PATH = RUN_DIR / "results.csv"
 
 
 @st.cache_resource
@@ -22,6 +41,7 @@ def load_model(model_path: str) -> YOLO:
 @st.cache_data
 def load_metrics(results_path: str) -> dict[str, float]:
     results = pd.read_csv(results_path)
+    results.columns = [column.strip() for column in results.columns]
     best = results.loc[results["metrics/mAP50-95(B)"].idxmax()]
     return {
         "Precision": float(best["metrics/precision(B)"]),
@@ -69,7 +89,7 @@ st.set_page_config(page_title="IndustrialVision", page_icon="🔍", layout="wide
 st.title("IndustrialVision")
 st.caption("Steel surface defect inspection")
 
-if not MODEL_PATH.is_file() or not RESULTS_PATH.is_file():
+if MODEL_PATH is None or not MODEL_PATH.is_file() or not RESULTS_PATH.is_file():
     st.error("The trained model or its results are missing. Complete training before opening the dashboard.")
     st.stop()
 
@@ -77,7 +97,24 @@ metrics = load_metrics(str(RESULTS_PATH))
 metric_columns = st.columns(4)
 for column, label in zip(metric_columns, ("Precision", "Recall", "mAP50", "mAP50-95")):
     column.metric(label, f"{metrics[label]:.1%}")
-st.caption(f"Validation metrics from the best checkpoint at epoch {metrics['Best epoch']}.")
+st.caption(
+    f"Validation metrics from the best checkpoint at epoch {metrics['Best epoch']}. "
+    "The best epoch was chosen on this same split, so treat these as optimistic; "
+    "see the held-out test numbers below when available."
+)
+
+for split in ("test", "val"):
+    evaluation_path = RUN_DIR / f"evaluation_{split}.json"
+    if evaluation_path.is_file():
+        evaluation = json.loads(evaluation_path.read_text(encoding="utf-8"))
+        with st.expander(f"Per-class metrics ({'held-out test' if split == 'test' else 'validation'} split)"):
+            st.dataframe(pd.DataFrame(evaluation["per_class"]).set_index("class").style.format("{:.3f}"))
+        break
+
+confusion_path = RUN_DIR / "confusion_matrix_normalized.png"
+if confusion_path.is_file():
+    with st.expander("Normalized confusion matrix"):
+        st.image(str(confusion_path))
 
 with st.sidebar:
     st.header("Inspection settings")
@@ -113,7 +150,7 @@ with decision_column:
 
 if detections:
     st.subheader("Detected defects")
-    st.dataframe(pd.DataFrame(detections), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(detections), hide_index=True)
 
 st.divider()
 st.caption("Pass/fail is a screening result from this defect model. Review uncertain or safety-critical inspections manually.")

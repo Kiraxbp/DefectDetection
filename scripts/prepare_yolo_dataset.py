@@ -96,8 +96,9 @@ def main() -> None:
     for split in ("train", "validation"):
         stats = convert_split(args.source, args.output, split)
         print(f"{split}: " + ", ".join(f"{key}={value}" for key, value in sorted(stats.items())))
-    dataset_path = args.output.resolve().as_posix()
-    yaml = f"path: {dataset_path}\ntrain: images/train\nval: images/validation\nnames:\n" + "".join(f"  {i}: {name}\n" for i, name in enumerate(CLASSES))
+    # No absolute `path:` -- ultralytics resolves splits relative to this yaml's folder,
+    # so the file works on any machine. `test` is added by scripts/make_test_split.py.
+    yaml = "train: images/train\nval: images/validation\nnames:\n" + "".join(f"  {i}: {name}\n" for i, name in enumerate(CLASSES))
     (args.output / "data.yaml").write_text(yaml, encoding="utf-8")
     print(f"Wrote {args.output / 'data.yaml'}")
 

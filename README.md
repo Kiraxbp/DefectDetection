@@ -10,7 +10,15 @@ The raw Pascal VOC dataset is stored at `datasets/steel_defects/NEUDET` with its
 python scripts/prepare_yolo_dataset.py
 ```
 
-Output is written to `datasets/steel_defects/yolo` (`images/`, `labels/`, and `data.yaml`). Class IDs follow the six NEU-DET defect classes listed in the conversion script.
+Output is written to `datasets/steel_defects/yolo` (`images/`, `labels/`, and `data.yaml`; no absolute paths, so it works on any machine). The dataset folders are git-ignored; download NEU-DET yourself. Class IDs follow the six NEU-DET defect classes listed in the conversion script.
+
+## Held-out test split
+
+The original validation split was also used to pick the best epoch, so its metrics are optimistic. Carve out a test set, then re-train:
+
+```powershell
+python scripts/make_test_split.py
+```
 
 ## Training
 
@@ -26,7 +34,14 @@ Run a 50-epoch YOLOv8 Nano baseline:
 python scripts/train_yolo.py
 ```
 
-Training results are saved under `runs/detect/neudet_yolov8n`. The best model checkpoint is `weights/best.pt` in that run folder.
+Training results are saved under `runs/detect/neudet_yolov8n` (absolute project path, so no more nested `runs/detect/runs/detect`). Copy `weights/best.pt`, `results.csv` and `confusion_matrix_normalized.png` into `runs/best/`; the dashboard uses that folder, or the newest run if it is missing.
+
+Per-class metrics for the dashboard:
+
+```powershell
+python scripts/evaluate.py --split val
+python scripts/evaluate.py --split test
+```
 
 ## Inspection dashboard
 

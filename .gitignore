@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Data (regenerate with scripts/prepare_yolo_dataset.py)
+datasets/steel_defects/yolo/
+datasets/steel_defects/NEUDET/
+
+# Training output: keep only what the dashboard needs (best weights + metrics)
+runs/**/last.pt
+runs/**/train_batch*.jpg
+runs/detect/val/
+runs/detect/runs/
+!runs/best/
+!runs/best/**
+
+# Base weights are downloaded automatically by ultralytics
+yolov8n.pt
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
